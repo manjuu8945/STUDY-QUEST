@@ -1,0 +1,26 @@
+// Dedicated screens keep the home scene within one viewport.
+function addScreen(id,title,subtitle){const section=document.createElement('section');section.id=id;section.className='page';section.innerHTML=`<div class="screen-heading"><button class="secondary" onclick="go('home')">‹ ホーム</button><div><div class="eyebrow">STUDY QUEST</div><h1>${title}</h1></div></div><p>${subtitle}</p>`;document.querySelector('main').insertBefore(section,document.querySelector('main > footer'));return section}
+const achievementScreen=addScreen('achievements','アチーブメント','達成した実績をタップして、報酬を受け取ろう。');
+const dailyCard=$('daily').closest('.card');achievementScreen.appendChild(dailyCard);const milestoneCard=document.createElement('div');milestoneCard.className='card';milestoneCard.innerHTML='<div class="row"><h2>冒険の実績</h2><span id="achievementCount" class="label"></span></div><div id="milestones"></div>';achievementScreen.appendChild(milestoneCard);
+const statusScreen=addScreen('status','冒険者の記録','五教科の能力、冒険の地図、次のボスを確認。');statusScreen.appendChild($('adventure'));statusScreen.appendChild(document.querySelector('#home > .layout'));
+const gearScreen=addScreen('equipment','装備とコレクション','集めた装備を選んで、勉強で獲得したコインで強化しよう。');gearScreen.appendChild($('inventory'));
+const equipAction=actions.querySelectorAll('button')[3];equipAction.removeAttribute('onclick');equipAction.onclick=()=>go('equipment');
+const header=document.querySelector('header');header.querySelector('.pill').remove();const shortcuts=document.createElement('div');shortcuts.className='title-shortcuts';shortcuts.innerHTML='<button class="title-button" onclick="go(\'status\')"><span>▥</span>能力</button><button class="title-button" onclick="go(\'achievements\')"><span>🏆</span>実績<span id="rewardBadge" class="reward-badge" hidden>0</span></button>';header.appendChild(shortcuts);
+state.game.achievements={...(state.game.achievements||{})};
+function achievementList(){const study=state.logs.filter(l=>l.type==='study'),minutes=study.reduce((n,l)=>n+l.minutes,0),qs=state.logs.filter(l=>l.type==='quiz');return [
+{id:'first-study',icon:'✦',name:'冒険の第一歩',description:'最初の勉強を記録する',value:study.length,target:1,reward:20},
+{id:'study-60',icon:'⌛',name:'1時間の積み重ね',description:'合計60分勉強する',value:minutes,target:60,reward:50,unit:'分'},
+{id:'study-300',icon:'📚',name:'修練の達人',description:'合計300分勉強する',value:minutes,target:300,reward:100,unit:'分'},
+{id:'all-subjects',icon:'✧',name:'五教科の旅人',description:'5つすべての教科で勉強する',value:new Set(study.map(l=>l.subject)).size,target:5,reward:80,unit:'教科'},
+{id:'first-quiz',icon:'⚔',name:'初めての探索',description:'小テストを1回最後まで解く',value:qs.length,target:1,reward:20},
+{id:'perfect',icon:'★',name:'全問正解の輝き',description:'3問以上の小テストで全問正解する',value:qs.some(l=>l.count>=3&&l.correct===l.count)?1:0,target:1,reward:40},
+{id:'kills-3',icon:'◇',name:'森の踏破者',description:'敵を3体討伐する',value:state.game.kills,target:3,reward:60,unit:'体'},
+{id:'kills-15',icon:'👑',name:'五賢者への道',description:'敵を15体討伐する',value:state.game.kills,target:15,reward:150,unit:'体'},
+{id:'upgrade',icon:'🔨',name:'初めての装備強化',description:'装備を1回強化する',value:state.game.upgrade,target:1,reward:30},
+{id:'boss-clear',icon:'♛',name:'決戦の勝利',description:'実際のテストでボスの目標点を達成する',value:state.boss&&state.boss.score!==null&&state.boss.score>=state.boss.target?1:0,target:1,reward:100}
+]}
+function renderAchievements(){const list=achievementList(),claimed=state.game.achievements;const complete=list.filter(a=>claimed[a.id]).length;$('achievementCount').textContent=complete+' / '+list.length+' 獲得';$('milestones').innerHTML=list.map(a=>{const done=!!claimed[a.id],ready=a.value>=a.target;return `<div class="achievement ${done?'received':ready?'ready':''}"><div class="achievement-icon">${a.icon}</div><div class="achievement-body"><h3>${a.name}</h3><div class="muted">${a.description}</div><div class="progress"><i style="width:${Math.min(100,a.value/a.target*100)}%"></i></div><span class="muted">${Math.min(a.value,a.target)} / ${a.target}${a.unit||''} · ◈ ${a.reward} コイン</span></div><button class="claim" onclick="claimAchievement('${a.id}')" ${!ready||done?'disabled':''}>${done?'獲得済み':ready?'獲得する':'挑戦中'}</button></div>`}).join('');const study=state.logs.filter(l=>l.day===today()&&l.type==='study'),daily=[study.reduce((n,l)=>n+l.minutes,0)>=15,state.logs.some(l=>l.day===today()&&l.type==='quiz'),new Set(study.map(l=>l.subject)).size>=3];const pending=list.filter(a=>!claimed[a.id]&&a.value>=a.target).length+daily.filter((ready,i)=>ready&&!state.game.claimed[today()+':'+i]).length;$('rewardBadge').textContent=pending;$('rewardBadge').hidden=pending===0;}
+function claimAchievement(id){const a=achievementList().find(a=>a.id===id);if(!a||a.value<a.target||state.game.achievements[id])return;state.game.achievements[id]=true;coins(a.reward);const ok=save();render();if(ok){toast('実績「'+a.name+'」獲得！ +'+a.reward+'コイン');setGuide('e','おめでとうございます！ 君の頑張りが、またひとつ形になりましたね。');confetti()}}
+const renderWithScreens=renderAdventure;renderAdventure=function(){renderWithScreens();renderAchievements()};
+const goWithScreens=go;go=function(page){if(page==='achievements')renderAchievements();goWithScreens(page);document.body.classList.toggle('home-open',page==='home')};
+document.body.classList.add('home-open');renderAchievements();
